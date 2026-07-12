@@ -1,0 +1,74 @@
+---
+- name: Security Audit and Hardening
+  hosts: all
+  vars_files:
+    - secrets.yml
+  become: true
+  tasks:
+    - name: Install and enable UFW on Debian systems
+      apt:
+        name: ufw
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Enable UFW
+      command: ufw enable
+      when: ansible_os_family == "Debian"
+      ignore_errors: yes
+
+    - name: Install firewalld on RedHat systems
+      yum:
+        name: firewalld
+        state: present
+      when: ansible_os_family == "RedHat"
+
+    - name: Enable firewalld on RedHat systems
+      service:
+        name: firewalld
+        state: started
+        enabled: yes
+      when: ansible_os_family == "RedHat"
+
+    - name: Disable password-based SSH login
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PasswordAuthentication'
+        line: 'PasswordAuthentication no'
+        state: present
+        backup: yes
+      notify: Restart SSH
+    - name: Update and upgrade packages on Debian systems
+      apt:
+        update_cache: yes
+        upgrade: dist
+      when: ansible_os_family == "Debian"
+
+    - name: Update and upgrade packages on RedHat systems
+      yum:
+        name: '*'
+        state: latest
+      when: ansible_os_family == "RedHat"
+    - name: Print a secured dummy password (simulating vault use)
+      debug:
+        msg: "Vault Password is {{ ssh_root_password }}"
+    - name: Find files with 777 permissions
+      shell: find / -type f -perm 0777 2>/dev/null
+      register: insecure_files
+      ignore_errors: yes
+    - name: Show files with 777 permissions
+      debug:
+        var: insecure_files.stdout_lines
+
+
+
+
+
+  handlers:
+    - name: Restart SSH
+      service:
+        name: "{{ 'sshd' if ansible_os_family == 'RedHat' else 'ssh' }}"
+        state: restarted
+
+
+
+
